@@ -786,3 +786,780 @@ ORDER BY dataset;
 -- ============================================================
 -- END OF DAY 1
 -- ============================================================
+
+
+-- ============================================================
+-- DAY 2: FINANCIAL PERFORMANCE & CASH FLOW ANALYTICS
+-- ============================================================
+
+
+-- ============================================================
+-- QUERY 16: Annual Sales Revenue
+-- ============================================================
+
+SELECT
+    YEAR(date) AS revenue_year,
+    COUNT(*) AS revenue_transactions,
+    SUM(amount) AS total_sales_revenue,
+    ROUND(AVG(amount), 2) AS average_sales_transaction,
+    MIN(amount) AS minimum_sales_transaction,
+    MAX(amount) AS maximum_sales_transaction
+FROM checking_account_main
+WHERE category = 'Sales Revenue'
+  AND type = 'Credit'
+GROUP BY YEAR(date)
+ORDER BY revenue_year;
+
+
+-- ============================================================
+-- QUERY 17: Monthly Sales Revenue
+-- ============================================================
+
+SELECT
+    YEAR(date) AS revenue_year,
+    MONTH(date) AS revenue_month,
+    STRFTIME(date, '%Y-%m') AS month_period,
+    COUNT(*) AS revenue_transactions,
+    SUM(amount) AS monthly_sales_revenue,
+    ROUND(AVG(amount), 2) AS average_sales_transaction
+FROM checking_account_main
+WHERE category = 'Sales Revenue'
+  AND type = 'Credit'
+GROUP BY
+    YEAR(date),
+    MONTH(date),
+    STRFTIME(date, '%Y-%m')
+ORDER BY revenue_year, revenue_month;
+
+
+-- ============================================================
+-- QUERY 18: Month-over-Month Revenue Growth
+-- ============================================================
+
+WITH monthly_revenue AS (
+    SELECT
+        DATE_TRUNC('month', date)::DATE AS revenue_month,
+        SUM(amount) AS total_revenue
+    FROM checking_account_main
+    WHERE category = 'Sales Revenue'
+      AND type = 'Credit'
+    GROUP BY DATE_TRUNC('month', date)
+),
+revenue_comparison AS (
+    SELECT
+        revenue_month,
+        total_revenue,
+        LAG(total_revenue) OVER (
+            ORDER BY revenue_month
+        ) AS previous_month_revenue
+    FROM monthly_revenue
+)
+SELECT
+    revenue_month,
+    total_revenue,
+    previous_month_revenue,
+    total_revenue - previous_month_revenue
+        AS revenue_change,
+    ROUND(
+        100.0 * (total_revenue - previous_month_revenue)
+        / NULLIF(previous_month_revenue, 0),
+        2
+    ) AS mom_growth_percentage,
+    CASE
+        WHEN previous_month_revenue IS NULL
+            THEN 'Baseline Month'
+        WHEN total_revenue > previous_month_revenue
+            THEN 'Growth'
+        WHEN total_revenue < previous_month_revenue
+            THEN 'Decline'
+        ELSE 'No Change'
+    END AS growth_status
+FROM revenue_comparison
+ORDER BY revenue_month;
+
+
+-- ============================================================
+-- QUERY 19: Year-over-Year Revenue Growth
+-- ============================================================
+
+WITH annual_revenue AS (
+    SELECT
+        YEAR(date) AS revenue_year,
+        SUM(amount) AS total_revenue
+    FROM checking_account_main
+    WHERE category = 'Sales Revenue'
+      AND type = 'Credit'
+    GROUP BY YEAR(date)
+),
+revenue_comparison AS (
+    SELECT
+        revenue_year,
+        total_revenue,
+        LAG(total_revenue) OVER (
+            ORDER BY revenue_year
+        ) AS previous_year_revenue
+    FROM annual_revenue
+)
+SELECT
+    revenue_year,
+    total_revenue,
+    previous_year_revenue,
+    total_revenue - previous_year_revenue
+        AS annual_revenue_change,
+    ROUND(
+        100.0 * (total_revenue - previous_year_revenue)
+        / NULLIF(previous_year_revenue, 0),
+        2
+    ) AS yoy_growth_percentage
+FROM revenue_comparison
+ORDER BY revenue_year;
+
+
+-- ============================================================
+-- QUERY 20: Daily Revenue Performance by Year
+-- ============================================================
+
+WITH daily_revenue AS (
+    SELECT
+        date AS revenue_date,
+        SUM(amount) AS daily_sales_revenue
+    FROM checking_account_main
+    WHERE category = 'Sales Revenue'
+      AND type = 'Credit'
+    GROUP BY date
+)
+SELECT
+    YEAR(revenue_date) AS revenue_year,
+    COUNT(*) AS revenue_generating_days,
+    SUM(daily_sales_revenue) AS total_revenue,
+    ROUND(AVG(daily_sales_revenue), 2)
+        AS average_daily_revenue,
+    ROUND(MEDIAN(daily_sales_revenue), 2)
+        AS median_daily_revenue,
+    MIN(daily_sales_revenue) AS lowest_daily_revenue,
+    MAX(daily_sales_revenue) AS highest_daily_revenue,
+    ROUND(STDDEV_POP(daily_sales_revenue), 2)
+        AS daily_revenue_volatility
+FROM daily_revenue
+GROUP BY YEAR(revenue_date)
+ORDER BY revenue_year;
+
+
+-- ============================================================
+-- QUERY 21: Top 10 Revenue-Generating Days
+-- ============================================================
+
+WITH daily_revenue AS (
+    SELECT
+        date AS revenue_date,
+        COUNT(*) AS sales_transactions,
+        SUM(amount) AS daily_sales_revenue
+    FROM checking_account_main
+    WHERE category = 'Sales Revenue'
+      AND type = 'Credit'
+    GROUP BY date
+)
+SELECT
+    ROW_NUMBER() OVER (
+        ORDER BY daily_sales_revenue DESC, revenue_date
+    ) AS revenue_rank,
+    revenue_date,
+    STRFTIME(revenue_date, '%A') AS day_of_week,
+    sales_transactions,
+    daily_sales_revenue
+FROM daily_revenue
+ORDER BY daily_sales_revenue DESC, revenue_date
+LIMIT 10;
+
+
+-- ============================================================
+-- QUERY 22: Monthly Operating Expenses and COGS
+-- ============================================================
+
+SELECT
+    DATE_TRUNC('month', date)::DATE AS expense_month,
+
+    COUNT(*) FILTER (
+        WHERE category = 'Operating Expense'
+    ) AS operating_expense_transactions,
+
+    COALESCE(SUM(amount) FILTER (
+        WHERE category = 'Operating Expense'
+    ), 0) AS total_operating_expenses,
+
+    COUNT(*) FILTER (
+        WHERE category = 'COGS'
+    ) AS cogs_transactions,
+
+    COALESCE(SUM(amount) FILTER (
+        WHERE category = 'COGS'
+    ), 0) AS total_cogs,
+
+    SUM(amount) AS total_recorded_expenses
+
+FROM checking_account_main
+WHERE type = 'Debit'
+  AND category IN ('Operating Expense', 'COGS')
+GROUP BY DATE_TRUNC('month', date)
+ORDER BY expense_month;
+
+
+-- ============================================================
+-- QUERY 23: Monthly Gross Profit and Gross Profit Margin
+-- Based on Main Checking recorded revenue and COGS
+-- ============================================================
+
+WITH monthly_financials AS (
+    SELECT
+        DATE_TRUNC('month', date)::DATE AS financial_month,
+
+        SUM(CASE
+            WHEN category = 'Sales Revenue'
+             AND type = 'Credit'
+            THEN amount ELSE 0
+        END) AS total_revenue,
+
+        SUM(CASE
+            WHEN category = 'COGS'
+             AND type = 'Debit'
+            THEN amount ELSE 0
+        END) AS total_cogs
+
+    FROM checking_account_main
+    GROUP BY DATE_TRUNC('month', date)
+)
+SELECT
+    financial_month,
+    total_revenue,
+    total_cogs,
+    total_revenue - total_cogs
+        AS recorded_gross_profit,
+    ROUND(
+        100.0 * (total_revenue - total_cogs)
+        / NULLIF(total_revenue, 0),
+        2
+    ) AS recorded_gross_margin_percentage
+FROM monthly_financials
+ORDER BY financial_month;
+
+
+-- ============================================================
+-- QUERY 24: Annual Recorded Operating Performance
+-- Main Checking only; not company-wide net profit
+-- ============================================================
+
+WITH annual_financials AS (
+    SELECT
+        YEAR(date) AS financial_year,
+
+        SUM(CASE
+            WHEN category = 'Sales Revenue'
+             AND type = 'Credit'
+            THEN amount ELSE 0
+        END) AS total_revenue,
+
+        SUM(CASE
+            WHEN category = 'COGS'
+             AND type = 'Debit'
+            THEN amount ELSE 0
+        END) AS total_cogs,
+
+        SUM(CASE
+            WHEN category = 'Operating Expense'
+             AND type = 'Debit'
+            THEN amount ELSE 0
+        END) AS operating_expenses
+
+    FROM checking_account_main
+    GROUP BY YEAR(date)
+)
+SELECT
+    financial_year,
+    total_revenue,
+    total_cogs,
+    total_revenue - total_cogs AS recorded_gross_profit,
+    operating_expenses,
+    total_cogs + operating_expenses
+        AS total_recorded_expenses,
+    total_revenue - total_cogs - operating_expenses
+        AS recorded_operating_surplus,
+    ROUND(
+        100.0 * (total_revenue - total_cogs)
+        / NULLIF(total_revenue, 0),
+        2
+    ) AS recorded_gross_margin_percentage,
+    ROUND(
+        100.0 * (
+            total_revenue - total_cogs - operating_expenses
+        ) / NULLIF(total_revenue, 0),
+        2
+    ) AS recorded_operating_surplus_percentage
+FROM annual_financials
+ORDER BY financial_year;
+
+
+-- ============================================================
+-- QUERY 25: Monthly Expense-to-Revenue Ratio
+-- ============================================================
+
+WITH monthly_financials AS (
+    SELECT
+        DATE_TRUNC('month', date)::DATE AS financial_month,
+
+        SUM(CASE
+            WHEN category = 'Sales Revenue'
+             AND type = 'Credit'
+            THEN amount ELSE 0
+        END) AS total_revenue,
+
+        SUM(CASE
+            WHEN category = 'Operating Expense'
+             AND type = 'Debit'
+            THEN amount ELSE 0
+        END) AS operating_expenses,
+
+        SUM(CASE
+            WHEN category = 'COGS'
+             AND type = 'Debit'
+            THEN amount ELSE 0
+        END) AS total_cogs
+
+    FROM checking_account_main
+    GROUP BY DATE_TRUNC('month', date)
+)
+SELECT
+    financial_month,
+    total_revenue,
+    operating_expenses,
+    total_cogs,
+    operating_expenses + total_cogs
+        AS total_recorded_expenses,
+    ROUND(
+        100.0 * operating_expenses
+        / NULLIF(total_revenue, 0),
+        2
+    ) AS operating_expense_ratio,
+    ROUND(
+        100.0 * total_cogs
+        / NULLIF(total_revenue, 0),
+        2
+    ) AS cogs_to_revenue_ratio,
+    ROUND(
+        100.0 * (operating_expenses + total_cogs)
+        / NULLIF(total_revenue, 0),
+        2
+    ) AS total_expense_to_revenue_ratio
+FROM monthly_financials
+ORDER BY financial_month;
+
+
+-- ============================================================
+-- QUERY 26: Credit Card Spending by Category
+-- Excludes credit card payments
+-- ============================================================
+
+WITH category_spending AS (
+    SELECT
+        category,
+        COUNT(*) AS purchase_transactions,
+        SUM(amount) AS total_spending,
+        ROUND(AVG(amount), 2) AS average_purchase_amount,
+        MIN(amount) AS minimum_purchase,
+        MAX(amount) AS maximum_purchase
+    FROM credit_card_account
+    WHERE type = 'Debit'
+      AND category <> 'Payment'
+    GROUP BY category
+)
+SELECT
+    DENSE_RANK() OVER (
+        ORDER BY total_spending DESC
+    ) AS spending_rank,
+    category,
+    purchase_transactions,
+    total_spending,
+    average_purchase_amount,
+    minimum_purchase,
+    maximum_purchase,
+    ROUND(
+        100.0 * total_spending
+        / NULLIF(SUM(total_spending) OVER (), 0),
+        2
+    ) AS spending_share_percentage
+FROM category_spending
+ORDER BY spending_rank;
+
+
+-- ============================================================
+-- QUERY 27: Monthly Credit Card Purchases and Payments
+-- ============================================================
+
+WITH monthly_card_activity AS (
+    SELECT
+        DATE_TRUNC('month', date)::DATE AS financial_month,
+
+        COUNT(*) FILTER (
+            WHERE type = 'Debit'
+        ) AS purchase_transactions,
+
+        COUNT(*) FILTER (
+            WHERE type = 'Credit'
+              AND category = 'Payment'
+        ) AS payment_transactions,
+
+        SUM(CASE
+            WHEN type = 'Debit'
+            THEN amount ELSE 0
+        END) AS total_purchases,
+
+        SUM(CASE
+            WHEN type = 'Credit'
+             AND category = 'Payment'
+            THEN amount ELSE 0
+        END) AS total_payments
+
+    FROM credit_card_account
+    GROUP BY DATE_TRUNC('month', date)
+)
+SELECT
+    financial_month,
+    purchase_transactions,
+    payment_transactions,
+    total_purchases,
+    total_payments,
+    total_purchases - total_payments
+        AS purchase_payment_difference,
+    ROUND(
+        100.0 * total_payments
+        / NULLIF(total_purchases, 0),
+        2
+    ) AS payment_coverage_percentage,
+
+    SUM(total_purchases - total_payments) OVER (
+        ORDER BY financial_month
+        ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
+    ) AS cumulative_net_card_activity,
+
+    CASE
+        WHEN total_payments > total_purchases
+            THEN 'Payments Exceed Purchases'
+        WHEN total_payments = total_purchases
+            THEN 'Equal Activity'
+        ELSE 'Purchases Exceed Payments'
+    END AS monthly_activity_status
+
+FROM monthly_card_activity
+ORDER BY financial_month;
+
+
+-- ============================================================
+-- QUERY 28: Main Checking Monthly Cash Flow
+-- ============================================================
+
+WITH monthly_cash_flow AS (
+    SELECT
+        DATE_TRUNC('month', date)::DATE AS financial_month,
+
+        COUNT(*) FILTER (
+            WHERE type = 'Credit'
+        ) AS inflow_transactions,
+
+        COUNT(*) FILTER (
+            WHERE type = 'Debit'
+        ) AS outflow_transactions,
+
+        SUM(CASE
+            WHEN type = 'Credit'
+            THEN amount ELSE 0
+        END) AS total_cash_inflows,
+
+        SUM(CASE
+            WHEN type = 'Debit'
+            THEN amount ELSE 0
+        END) AS total_cash_outflows
+
+    FROM checking_account_main
+    GROUP BY DATE_TRUNC('month', date)
+)
+SELECT
+    financial_month,
+    inflow_transactions,
+    outflow_transactions,
+    total_cash_inflows,
+    total_cash_outflows,
+    total_cash_inflows - total_cash_outflows
+        AS net_cash_flow,
+
+    SUM(total_cash_inflows - total_cash_outflows) OVER (
+        ORDER BY financial_month
+        ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
+    ) AS cumulative_net_cash_flow,
+
+    ROUND(
+        100.0 * total_cash_outflows
+        / NULLIF(total_cash_inflows, 0),
+        2
+    ) AS cash_outflow_percentage,
+
+    CASE
+        WHEN total_cash_inflows > total_cash_outflows
+            THEN 'Positive Cash Flow'
+        WHEN total_cash_inflows = total_cash_outflows
+            THEN 'Neutral Cash Flow'
+        ELSE 'Negative Cash Flow'
+    END AS cash_flow_status
+
+FROM monthly_cash_flow
+ORDER BY financial_month;
+
+
+-- ============================================================
+-- QUERY 29: Secondary Checking Funding and Payroll Coverage
+-- ============================================================
+
+WITH monthly_funding AS (
+    SELECT
+        DATE_TRUNC('month', date)::DATE AS financial_month,
+
+        COUNT(*) FILTER (
+            WHERE category = 'Transfer'
+              AND type = 'Credit'
+        ) AS transfer_transactions,
+
+        COUNT(*) FILTER (
+            WHERE category = 'Payroll'
+              AND type = 'Debit'
+        ) AS payroll_transactions,
+
+        SUM(CASE
+            WHEN category = 'Transfer'
+             AND type = 'Credit'
+            THEN amount ELSE 0
+        END) AS incoming_transfers,
+
+        SUM(CASE
+            WHEN category = 'Payroll'
+             AND type = 'Debit'
+            THEN amount ELSE 0
+        END) AS payroll_outflows
+
+    FROM checking_account_secondary
+    GROUP BY DATE_TRUNC('month', date)
+)
+SELECT
+    financial_month,
+    transfer_transactions,
+    payroll_transactions,
+    incoming_transfers,
+    payroll_outflows,
+    incoming_transfers - payroll_outflows
+        AS monthly_funding_surplus,
+
+    ROUND(
+        100.0 * incoming_transfers
+        / NULLIF(payroll_outflows, 0),
+        2
+    ) AS payroll_funding_coverage_percentage,
+
+    ROUND(
+        100.0 * payroll_outflows
+        / NULLIF(incoming_transfers, 0),
+        2
+    ) AS funding_utilization_percentage,
+
+    SUM(incoming_transfers - payroll_outflows) OVER (
+        ORDER BY financial_month
+        ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
+    ) AS cumulative_funding_surplus,
+
+    CASE
+        WHEN incoming_transfers > payroll_outflows
+            THEN 'Funding Surplus'
+        WHEN incoming_transfers = payroll_outflows
+            THEN 'Fully Matched Funding'
+        ELSE 'Monthly Funding Shortfall'
+    END AS funding_status
+
+FROM monthly_funding
+ORDER BY financial_month;
+
+
+-- ============================================================
+-- QUERY 30: Annual Financial Performance Scorecard
+-- Source-level metrics; not consolidated financial statements
+-- ============================================================
+
+WITH main_checking AS (
+    SELECT
+        YEAR(date) AS financial_year,
+
+        SUM(CASE
+            WHEN category = 'Sales Revenue'
+             AND type = 'Credit'
+            THEN amount ELSE 0
+        END) AS sales_revenue,
+
+        SUM(CASE
+            WHEN category = 'COGS'
+             AND type = 'Debit'
+            THEN amount ELSE 0
+        END) AS total_cogs,
+
+        SUM(CASE
+            WHEN category = 'Operating Expense'
+             AND type = 'Debit'
+            THEN amount ELSE 0
+        END) AS operating_expenses,
+
+        SUM(CASE
+            WHEN type = 'Credit' THEN amount
+            WHEN type = 'Debit' THEN -amount
+            ELSE 0
+        END) AS main_checking_net_cash_flow
+
+    FROM checking_account_main
+    GROUP BY YEAR(date)
+),
+secondary_checking AS (
+    SELECT
+        YEAR(date) AS financial_year,
+
+        SUM(CASE
+            WHEN category = 'Transfer'
+             AND type = 'Credit'
+            THEN amount ELSE 0
+        END) AS incoming_transfers,
+
+        SUM(CASE
+            WHEN category = 'Payroll'
+             AND type = 'Debit'
+            THEN amount ELSE 0
+        END) AS payroll_outflows,
+
+        SUM(CASE
+            WHEN type = 'Credit' THEN amount
+            WHEN type = 'Debit' THEN -amount
+            ELSE 0
+        END) AS secondary_net_cash_flow
+
+    FROM checking_account_secondary
+    GROUP BY YEAR(date)
+),
+credit_card AS (
+    SELECT
+        YEAR(date) AS financial_year,
+
+        SUM(CASE
+            WHEN type = 'Debit'
+            THEN amount ELSE 0
+        END) AS card_purchases,
+
+        SUM(CASE
+            WHEN type = 'Credit'
+             AND category = 'Payment'
+            THEN amount ELSE 0
+        END) AS card_payments
+
+    FROM credit_card_account
+    GROUP BY YEAR(date)
+),
+payroll AS (
+    SELECT
+        YEAR(pay_date) AS financial_year,
+        COUNT(*) AS payroll_records,
+        SUM(amount) AS total_payroll_compensation
+    FROM gusto_payroll
+    GROUP BY YEAR(pay_date)
+),
+payroll_bc AS (
+    SELECT
+        YEAR(Pay_Date) AS financial_year,
+        COUNT(*) AS payroll_bc_records,
+        SUM(CAST(Gross_Pay AS DECIMAL(18, 2)))
+            AS payroll_bc_gross_pay,
+        SUM(CAST(Net_Pay AS DECIMAL(18, 2)))
+            AS payroll_bc_net_pay
+    FROM gusto_payroll_bc
+    GROUP BY YEAR(Pay_Date)
+),
+financial_years AS (
+    SELECT financial_year FROM main_checking
+    UNION
+    SELECT financial_year FROM secondary_checking
+    UNION
+    SELECT financial_year FROM credit_card
+    UNION
+    SELECT financial_year FROM payroll
+    UNION
+    SELECT financial_year FROM payroll_bc
+)
+SELECT
+    y.financial_year,
+
+    m.sales_revenue,
+    m.total_cogs,
+    m.operating_expenses,
+
+    m.sales_revenue - m.total_cogs
+        AS recorded_gross_profit,
+
+    ROUND(
+        100.0 * (m.sales_revenue - m.total_cogs)
+        / NULLIF(m.sales_revenue, 0),
+        2
+    ) AS recorded_gross_margin_percentage,
+
+    m.sales_revenue - m.total_cogs - m.operating_expenses
+        AS recorded_operating_surplus,
+
+    m.main_checking_net_cash_flow,
+
+    s.incoming_transfers,
+    s.payroll_outflows,
+    s.secondary_net_cash_flow,
+
+    ROUND(
+        100.0 * s.incoming_transfers
+        / NULLIF(s.payroll_outflows, 0),
+        2
+    ) AS payroll_funding_coverage_percentage,
+
+    c.card_purchases,
+    c.card_payments,
+
+    c.card_purchases - c.card_payments
+        AS card_purchase_payment_difference,
+
+    ROUND(
+        100.0 * c.card_payments
+        / NULLIF(c.card_purchases, 0),
+        2
+    ) AS card_payment_coverage_percentage,
+
+    p.payroll_records,
+    p.total_payroll_compensation,
+
+    b.payroll_bc_records,
+    b.payroll_bc_gross_pay,
+    b.payroll_bc_net_pay,
+
+    b.payroll_bc_gross_pay - b.payroll_bc_net_pay
+        AS payroll_bc_gross_to_net_difference
+
+FROM financial_years y
+LEFT JOIN main_checking m
+    ON y.financial_year = m.financial_year
+LEFT JOIN secondary_checking s
+    ON y.financial_year = s.financial_year
+LEFT JOIN credit_card c
+    ON y.financial_year = c.financial_year
+LEFT JOIN payroll p
+    ON y.financial_year = p.financial_year
+LEFT JOIN payroll_bc b
+    ON y.financial_year = b.financial_year
+ORDER BY y.financial_year;
+
+
+-- ============================================================
+-- END OF DAY 2
+-- ============================================================
