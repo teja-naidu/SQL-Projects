@@ -148,3 +148,131 @@ payroll validation, and financial control assessment.
 
 **Day 1 Status: Completed**
 
+## Day 2 – Financial Performance & Cash Flow Analytics
+
+### 1. Revenue Performance Analysis
+
+- Total sales revenue across 2022 and 2023 amounted to **582,807**.
+- Annual revenue was **291,565 in 2022** and **291,242 in 2023**, representing a marginal year-over-year decline of **0.11%**.
+- Both years recorded 365 revenue-generating days, demonstrating consistent daily sales activity.
+- Average daily revenue remained stable at 798.81 in 2022 and 797.92 in 2023.
+- Daily revenue volatility decreased from 209.02 to 200.20, indicating improved revenue consistency.
+
+### 2. Monthly Revenue Trends
+
+- October 2022 recorded the highest monthly revenue of **30,424**.
+- June 2022 recorded the lowest monthly revenue of **17,820**.
+- July 2022 achieved the highest month-over-month revenue growth of **30.37%**.
+- March 2022 experienced the largest monthly revenue decline of **27.87%**.
+- Across 23 month-over-month comparisons, nine months experienced growth and 14 experienced declines.
+- November 10, 2023, recorded the highest single-day revenue of **1,199**.
+
+Despite monthly fluctuations, annual revenue remained relatively stable across both years.
+
+### 3. Profitability and Expense Analysis
+
+| Financial Metric | 2022 | 2023 |
+|---|---:|---:|
+| Sales Revenue | 291,565 | 291,242 |
+| Cost of Goods Sold | 9,214 | 7,777 |
+| Operating Expenses | 13,828 | 12,380 |
+| Recorded Gross Profit | 282,351 | 283,465 |
+| Recorded Gross Margin | 96.84% | 97.33% |
+| Recorded Operating Surplus | 268,523 | 271,085 |
+
+- COGS decreased by **15.60%** in 2023.
+- Operating expenses decreased by **10.47%**.
+- Recorded gross profit increased by 1,114 despite a marginal revenue decline.
+- Gross profit margin improved by 0.49 percentage points.
+- Recorded operating surplus increased by approximately **0.95%**, reflecting improved expense efficiency.
+- Combined recorded gross profit reached 565,816, with an overall gross margin of 97.08%.
+
+These profitability indicators are limited to revenue and expenses recorded in the Main Checking account.
+
+### 4. Credit Card Spending Analysis
+
+Total credit card purchases amounted to **36,797**, distributed across four spending categories.
+
+| Category | Total Spending | Spending Share |
+|---|---:|---:|
+| Marketing | 10,030 | 27.26% |
+| Other | 10,017 | 27.22% |
+| Utilities | 9,879 | 26.85% |
+| Supplies | 6,871 | 18.67% |
+
+- Marketing represented the largest spending category.
+- Marketing, Other and Utilities collectively accounted for 81.33% of total credit card purchases.
+- Supplies recorded the lowest total spending but the highest average purchase amount of 381.72.
+- Annual credit card purchases increased from 17,683 in 2022 to 19,114 in 2023, representing an increase of 8.09%.
+
+### 5. Credit Card Payment Performance
+
+- Total recorded credit card payments amounted to 15,146 against purchases of 36,797.
+- The cumulative purchase-payment difference reached **21,651**.
+- Overall payment coverage was approximately **41.16%**.
+- Annual payment coverage declined from 42.09% in 2022 to 40.30% in 2023.
+- The annual purchase-payment difference increased from 10,240 to 11,411.
+
+The increasing difference between purchases and payments highlights the need for additional credit card reconciliation and liability monitoring.
+
+### 6. Main Checking Cash Flow Analysis
+
+- Main Checking generated positive net cash flow throughout all 24 months.
+- Annual net cash flow increased from 268,523 in 2022 to 271,085 in 2023.
+- Combined net cash flow amounted to **539,608**.
+- The lowest monthly net cash flow was 14,997, demonstrating consistently positive recorded cash movement.
+
+However, the recorded cash flow should not be interpreted as consolidated business cash flow because corresponding inter-account transfers require further reconciliation.
+
+### 7. Secondary Checking and Payroll Funding
+
+| Financial Metric | 2022 | 2023 |
+|---|---:|---:|
+| Incoming Transfers | 53,829 | 56,788 |
+| Payroll Outflows | 47,293 | 50,518 |
+| Funding Surplus | 6,536 | 6,270 |
+| Payroll Funding Coverage | 113.82% | 112.41% |
+
+- Total incoming transfers amounted to 110,617.
+- Total recorded payroll outflows amounted to 97,811.
+- Cumulative funding surplus reached **12,806**.
+- Overall payroll funding coverage was approximately **113.09%**.
+- All 24 months recorded positive funding surpluses.
+- Although payroll funding remained sufficient at the monthly aggregate level, annual funding coverage declined slightly in 2023.
+
+### 8. Annual Payroll Performance
+
+- Gusto Payroll recorded 92 payroll transactions with total compensation of **159,854**.
+- Annual compensation increased from 76,488 in 2022 to 83,366 in 2023, representing approximately 8.99% growth.
+- Gusto Payroll BC recorded 266 payroll transactions.
+- Total gross pay amounted to 395,511.62, while total net pay amounted to 306,005.64.
+- The combined gross-to-net difference was 89,505.98.
+
+Both payroll datasets were analyzed independently to avoid unsupported consolidation or duplicate payroll recognition.
+
+### 9. Business Recommendations
+
+- Investigate monthly revenue fluctuations to identify recurring seasonal patterns.
+- Maintain expense optimization strategies that contributed to improved recorded profitability in 2023.
+- Implement monthly credit card purchase and payment reconciliation controls.
+- Investigate the growing difference between credit card purchases and recorded payments.
+- Validate inter-account transfers against corresponding Main Checking transactions.
+- Reconcile payroll provider records with bank-level payroll disbursements.
+- Establish automated financial monitoring for revenue declines, expense increases, payment coverage and reconciliation exceptions.
+
+### 10. Analytical Limitations
+
+- Recorded gross profit and operating surplus do not represent complete company-wide profitability.
+- Cumulative net cash flow excludes opening account balances.
+- Credit card purchase-payment differences do not independently establish outstanding or overdue liabilities.
+- Monthly payroll funding coverage does not confirm sufficient funds at every payroll processing date.
+- Currency compatibility and business relationships between the two payroll datasets require further validation.
+- Financial metrics across different accounts should not be consolidated until inter-account transactions and potential duplicate expenses are reconciled.
+
+### Day 2 Conclusion
+
+Day 2 successfully completed 15 SQL queries covering revenue performance, expense efficiency, profitability, credit card activity, cash flow and payroll funding.
+
+The analysis revealed stable annual revenue, improved recorded gross margins, reduced operating expenses and consistently positive Main Checking cash flow. However, increasing credit card purchase-payment differences and potential cross-account reconciliation gaps require further investigation.
+
+These findings establish the foundation for Day 3, which will focus on bank account reconciliation, credit card payment matching and financial discrepancy identification.
