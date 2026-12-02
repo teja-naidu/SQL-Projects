@@ -276,3 +276,234 @@ Day 2 successfully completed 15 SQL queries covering revenue performance, expens
 The analysis revealed stable annual revenue, improved recorded gross margins, reduced operating expenses and consistently positive Main Checking cash flow. However, increasing credit card purchase-payment differences and potential cross-account reconciliation gaps require further investigation.
 
 These findings establish the foundation for Day 3, which will focus on bank account reconciliation, credit card payment matching and financial discrepancy identification.
+
+
+---
+
+# Day 3 – Bank & Credit Card Reconciliation
+
+## Objective
+
+Perform transaction-level financial reconciliation across checking
+and credit card accounts, validate running balances, identify
+potential duplicate transactions, evaluate inter-account transfers,
+and investigate unmatched credit card payments.
+
+## 1. Account-Level Reconciliation
+
+| Account | Transactions | Credits | Debits | Net Activity |
+|---|---:|---:|---:|---:|
+| Main Checking | 877 | 582,807 | 43,199 | 539,608 |
+| Secondary Checking | 48 | 110,617 | 97,811 | 12,806 |
+| Credit Card | 133 | 15,146 | 36,797 | 21,651 |
+
+Key Findings:
+
+- A total of 1,058 financial transactions were analyzed.
+- Main Checking recorded positive net cash activity of 539,608.
+- Secondary Checking recorded a funding surplus of 12,806.
+- Credit card purchases exceeded payments by 21,651.
+- Credit card net activity represents an increase in outstanding
+  liability rather than positive cash flow.
+
+## 2. Opening and Closing Balance Validation
+
+| Account | Inferred Opening | Expected Closing | Recorded Closing | Difference |
+|---|---:|---:|---:|---:|
+| Main Checking | 15,000 | 554,608 | 554,608 | 0 |
+| Secondary Checking | 2,000 | 14,806 | 14,806 | 0 |
+| Credit Card | 0 | 21,651 | 21,651 | 0 |
+
+Key Findings:
+
+- All three accounts achieved exact closing balance reconciliation.
+- No differences were identified between expected and recorded
+  closing balances.
+- The results demonstrate internal mathematical consistency
+  between transaction activity and recorded balances.
+- Opening balances were inferred from the first recorded
+  transaction rather than independently verified.
+
+## 3. Transaction-Level Running Balance Validation
+
+| Account | Validated | Matched | Mismatched | Reconciliation Rate |
+|---|---:|---:|---:|---:|
+| Main Checking | 876 | 876 | 0 | 100% |
+| Secondary Checking | 47 | 47 | 0 | 100% |
+| Credit Card | 132 | 132 | 0 | 100% |
+| Overall | 1,055 | 1,055 | 0 | 100% |
+
+Key Findings:
+
+- All 1,055 eligible transactions passed running balance validation.
+- Three opening transactions were excluded because independently
+  verified preceding balances were unavailable.
+- No running balance discrepancies were identified.
+- The total absolute balance difference was zero.
+- Transaction ordering by date and transaction ID produced
+  consistent running balances across all accounts.
+
+## 4. Duplicate Transaction and Identifier Validation
+
+- No cross-account transaction ID overlaps were returned.
+- No potential duplicate transaction groups were identified
+  using the selected matching attributes.
+- No detailed running balance exceptions were returned.
+- These findings support transaction-level data integrity
+  within the scope of the applied validation rules.
+
+## 5. Inter-Account Transfer Analysis
+
+| Year | Transfers | Total Amount | Average Transfer |
+|---|---:|---:|---:|
+| 2022 | 12 | 53,829 | 4,485.75 |
+| 2023 | 12 | 56,788 | 4,732.33 |
+| Total | 24 | 110,617 | 4,609.04 |
+
+Key Findings:
+
+- Secondary Checking received 24 incoming transfers
+  across the two-year analysis period.
+- One incoming transfer was recorded each month.
+- Annual incoming transfer volume increased by approximately
+  5.50% from 2022 to 2023.
+- The recurring funding pattern suggests a structured
+  account funding process.
+- All 24 incoming transfers remained unmatched against
+  Main Checking debit transactions.
+
+Transfer Matching Results:
+
+| Matching Method | Matched | Unmatched | Coverage |
+|---|---:|---:|---:|
+| Exact Date and Amount | 0 | 24 | 0% |
+| Amount and +/- 3 Days | 0 | 24 | 0% |
+
+The unmatched transfer amount totaled 110,617.
+
+Potential explanations include external funding accounts,
+aggregated transfers, split transactions, or incomplete
+transaction coverage.
+
+These explanations require additional evidence and should
+not be treated as confirmed causes.
+
+## 6. Credit Card Payment Reconciliation
+
+| Year | Payments | Payment Amount | Matched | Unmatched |
+|---|---:|---:|---:|---:|
+| 2022 | 15 | 7,443 | 0 | 15 |
+| 2023 | 13 | 7,703 | 0 | 13 |
+| Total | 28 | 15,146 | 0 | 28 |
+
+Key Findings:
+
+- A total of 28 credit card payments were analyzed.
+- No corresponding checking account debit candidates were
+  identified using exact amounts and a three-day tolerance.
+- The unmatched payment amount totaled 15,146.
+- Cross-account payment candidate coverage was 0%.
+- Annual payment amounts increased despite a reduction
+  in payment transaction frequency.
+
+The results indicate a payment traceability limitation
+rather than a confirmed financial loss or accounting error.
+
+## 7. Monthly Credit Card Balance Reconciliation
+
+- All 24 monthly credit card balances reconciled successfully.
+- Monthly expected closing balances matched recorded balances.
+- No monthly balance discrepancies were identified.
+- Credit card outstanding balances increased throughout
+  the analysis period.
+
+| Period | Closing Balance |
+|---|---:|
+| January 2022 | 1,152 |
+| December 2022 | 10,240 |
+| December 2023 | 21,651 |
+
+Additional Findings:
+
+- Total credit card purchases amounted to 36,797.
+- Total credit card payments amounted to 15,146.
+- Payments covered approximately 41.16% of total purchases.
+- Outstanding credit card liability increased by 11,411
+  during 2023.
+- The December 2023 closing balance was approximately
+  111.44% higher than the December 2022 closing balance.
+
+The increasing outstanding balance represents a potential
+liquidity and liability management concern.
+
+## 8. Financial Reconciliation Scorecard
+
+| Control | Result | Status |
+|---|---|---|
+| Account Closing Balance Validation | 3/3 | Passed |
+| Running Balance Validation | 1,055/1,055 | Passed |
+| Balance Discrepancies | 0 | Passed |
+| Cross-Account Transaction ID Overlaps | 0 | Passed |
+| Potential Duplicate Groups | 0 | Passed |
+| Monthly Credit Card Reconciliation | 24/24 | Passed |
+| Inter-Account Transfer Matching | 0/24 | Review Required |
+| Credit Card Payment Matching | 0/28 | Review Required |
+
+The financial accounts demonstrate strong internal balance
+consistency. However, cross-account reconciliation remains
+incomplete due to missing matching evidence.
+
+## 9. Business Recommendations
+
+- Introduce standardized transfer reference identifiers
+  across financial accounts.
+- Obtain additional bank statements and funding account
+  transaction records.
+- Establish automated one-to-one and one-to-many
+  transaction matching controls.
+- Maintain a reconciliation exception tracker for unmatched
+  transfers and credit card payments.
+- Implement monthly credit card liability monitoring.
+- Investigate the funding sources associated with recurring
+  Secondary Checking transfers.
+- Separate internal balance validation from external
+  transaction reconciliation in financial reporting.
+- Obtain independently verified opening and closing
+  statement balances.
+
+## 10. Analytical Limitations
+
+- Opening balances were inferred rather than independently
+  verified.
+- Transaction timestamps and settlement reference IDs
+  were unavailable.
+- Cross-account matching used exact transaction amounts
+  and a +/- 3 calendar day tolerance.
+- Split payments and aggregated transfers were not
+  evaluated by the current matching methodology.
+- Duplicate detection was limited to the selected
+  transaction attributes.
+- External bank statements and general ledger records
+  were unavailable for independent reconciliation.
+- Currency information was not independently established.
+- Unmatched transactions should not be classified as
+  confirmed accounting errors or financial losses.
+
+## Day 3 Conclusion
+
+Day 3 successfully validated the internal financial consistency
+of all three accounts.
+
+All 1,055 eligible running balance checks and 24 monthly
+credit card balance checks passed without discrepancies.
+
+However, 24 inter-account transfers totaling 110,617 and
+28 credit card payments totaling 15,146 remained unmatched.
+
+The analysis highlights the distinction between internal
+balance accuracy and complete cross-account reconciliation.
+
+The findings establish a foundation for payroll reconciliation,
+financial exception management, and automated financial controls.
+
+---
