@@ -1563,3 +1563,981 @@ ORDER BY y.financial_year;
 -- ============================================================
 -- END OF DAY 2
 -- ============================================================
+
+-- ============================================================
+-- DAY 3: BANK & CREDIT CARD RECONCILIATION
+-- ============================================================
+
+
+-- ============================================================
+-- Query 31: Account-Level Reconciliation Summary
+-- ============================================================
+
+WITH transactions AS (
+    SELECT
+        'Main Checking' AS account_name,
+        type,
+        amount
+    FROM checking_account_main
+
+    UNION ALL
+
+    SELECT
+        'Secondary Checking',
+        type,
+        amount
+    FROM checking_account_secondary
+
+    UNION ALL
+
+    SELECT
+        'Credit Card',
+        type,
+        amount
+    FROM credit_card_account
+)
+SELECT
+    account_name,
+    COUNT(*) AS total_transactions,
+    COUNT(*) FILTER (
+        WHERE type = 'Credit'
+    ) AS credit_transactions,
+    COUNT(*) FILTER (
+        WHERE type = 'Debit'
+    ) AS debit_transactions,
+    SUM(CASE WHEN type = 'Credit'
+        THEN amount ELSE 0 END) AS total_credits,
+    SUM(CASE WHEN type = 'Debit'
+        THEN amount ELSE 0 END) AS total_debits,
+    SUM(
+        CASE
+            WHEN account_name = 'Credit Card'
+                 AND type = 'Debit' THEN amount
+            WHEN account_name = 'Credit Card'
+                 AND type = 'Credit' THEN -amount
+            WHEN type = 'Credit' THEN amount
+            WHEN type = 'Debit' THEN -amount
+        END
+    ) AS net_account_activity
+FROM transactions
+GROUP BY account_name
+ORDER BY account_name;
+
+
+-- ============================================================
+-- Query 32: Opening and Closing Balance Validation
+-- ============================================================
+
+WITH transactions AS (
+    SELECT
+        'Main Checking' AS account_name,
+        date,
+        transaction_id,
+        balance,
+        CASE
+            WHEN type = 'Credit' THEN amount
+            WHEN type = 'Debit' THEN -amount
+        END AS signed_amount
+    FROM checking_account_main
+
+    UNION ALL
+
+    SELECT
+        'Secondary Checking',
+        date,
+        transaction_id,
+        balance,
+        CASE
+            WHEN type = 'Credit' THEN amount
+            WHEN type = 'Debit' THEN -amount
+        END
+    FROM checking_account_secondary
+
+    UNION ALL
+
+    SELECT
+        'Credit Card',
+        date,
+        transaction_id,
+        balance,
+        CASE
+            WHEN type = 'Debit' THEN amount
+            WHEN type = 'Credit' THEN -amount
+        END
+    FROM credit_card_account
+),
+summary AS (
+    SELECT
+        account_name,
+        MIN(date) AS first_transaction_date,
+        MAX(date) AS last_transaction_date,
+        FIRST(
+            balance - signed_amount
+            ORDER BY date, transaction_id
+        ) AS inferred_opening_balance,
+        SUM(signed_amount) AS net_account_activity,
+        LAST(
+            balance ORDER BY date, transaction_id
+        ) AS recorded_closing_balance
+    FROM transactions
+    GROUP BY account_name
+)
+SELECT
+    *,
+    inferred_opening_balance + net_account_activity
+        AS expected_closing_balance,
+    recorded_closing_balance -
+        (inferred_opening_balance + net_account_activity)
+        AS balance_difference,
+    CASE
+        WHEN recorded_closing_balance =
+             inferred_opening_balance + net_account_activity
+        THEN 'Balanced'
+        ELSE 'Requires Investigation'
+    END AS reconciliation_status
+FROM summary
+ORDER BY account_name;
+
+
+-- ============================================================
+-- Query 33: Main Checking Running Balance Reconciliation
+-- ============================================================
+
+WITH balance_validation AS (
+    SELECT
+        date,
+        transaction_id,
+        description,
+        category,
+        type,
+        amount,
+        balance AS recorded_balance,
+        LAG(balance) OVER (
+            ORDER BY date, transaction_id
+        ) AS previous_balance,
+        CASE
+            WHEN type = 'Credit' THEN amount
+            WHEN type = 'Debit' THEN -amount
+        END AS signed_amount
+    FROM checking_account_main
+),
+reconciliation AS (
+    SELECT
+        *,
+        previous_balance + signed_amount
+            AS expected_balance
+    FROM balance_validation
+)
+SELECT
+    COUNT(*) AS total_transactions,
+    COUNT(*) FILTER (
+        WHERE previous_balance IS NULL
+    ) AS opening_transactions,
+    COUNT(*) FILTER (
+        WHERE previous_balance IS NOT NULL
+    ) AS validated_transactions,
+    COUNT(*) FILTER (
+        WHERE recorded_balance = expected_balance
+    ) AS matched_transactions,
+    COUNT(*) FILTER (
+        WHERE recorded_balance <> expected_balance
+    ) AS mismatched_transactions,
+    COALESCE(
+        SUM(ABS(recorded_balance - expected_balance)), 0
+    ) AS total_absolute_balance_difference,
+    ROUND(
+        100.0 * COUNT(*) FILTER (
+            WHERE recorded_balance = expected_balance
+        ) /
+        NULLIF(COUNT(*) FILTER (
+            WHERE previous_balance IS NOT NULL
+        ), 0), 2
+    ) AS reconciliation_rate_percentage
+FROM reconciliation;
+
+
+-- ============================================================
+-- Query 34: Secondary Checking Running Balance Reconciliation
+-- ============================================================
+
+WITH balance_validation AS (
+    SELECT
+        date,
+        transaction_id,
+        category,
+        type,
+        amount,
+        balance AS recorded_balance,
+        LAG(balance) OVER (
+            ORDER BY date, transaction_id
+        ) AS previous_balance,
+        CASE
+            WHEN type = 'Credit' THEN amount
+            WHEN type = 'Debit' THEN -amount
+        END AS signed_amount
+    FROM checking_account_secondary
+),
+reconciliation AS (
+    SELECT
+        *,
+        previous_balance + signed_amount
+            AS expected_balance
+    FROM balance_validation
+)
+SELECT
+    COUNT(*) AS total_transactions,
+    COUNT(*) FILTER (
+        WHERE previous_balance IS NULL
+    ) AS opening_transactions,
+    COUNT(*) FILTER (
+        WHERE previous_balance IS NOT NULL
+    ) AS validated_transactions,
+    COUNT(*) FILTER (
+        WHERE recorded_balance = expected_balance
+    ) AS matched_transactions,
+    COUNT(*) FILTER (
+        WHERE recorded_balance <> expected_balance
+    ) AS mismatched_transactions,
+    COALESCE(
+        SUM(ABS(recorded_balance - expected_balance)), 0
+    ) AS total_absolute_balance_difference,
+    ROUND(
+        100.0 * COUNT(*) FILTER (
+            WHERE recorded_balance = expected_balance
+        ) /
+        NULLIF(COUNT(*) FILTER (
+            WHERE previous_balance IS NOT NULL
+        ), 0), 2
+    ) AS reconciliation_rate_percentage
+FROM reconciliation;
+
+
+-- ============================================================
+-- Query 35: Credit Card Running Balance Reconciliation
+-- ============================================================
+
+WITH balance_validation AS (
+    SELECT
+        date,
+        transaction_id,
+        vendor,
+        category,
+        type,
+        amount,
+        balance AS recorded_balance,
+        LAG(balance) OVER (
+            ORDER BY date, transaction_id
+        ) AS previous_balance,
+        CASE
+            WHEN type = 'Debit' THEN amount
+            WHEN type = 'Credit' THEN -amount
+        END AS signed_amount
+    FROM credit_card_account
+),
+reconciliation AS (
+    SELECT
+        *,
+        previous_balance + signed_amount
+            AS expected_balance
+    FROM balance_validation
+)
+SELECT
+    COUNT(*) AS total_transactions,
+    COUNT(*) FILTER (
+        WHERE previous_balance IS NULL
+    ) AS opening_transactions,
+    COUNT(*) FILTER (
+        WHERE previous_balance IS NOT NULL
+    ) AS validated_transactions,
+    COUNT(*) FILTER (
+        WHERE recorded_balance = expected_balance
+    ) AS matched_transactions,
+    COUNT(*) FILTER (
+        WHERE recorded_balance <> expected_balance
+    ) AS mismatched_transactions,
+    COALESCE(
+        SUM(ABS(recorded_balance - expected_balance)), 0
+    ) AS total_absolute_balance_difference,
+    ROUND(
+        100.0 * COUNT(*) FILTER (
+            WHERE recorded_balance = expected_balance
+        ) /
+        NULLIF(COUNT(*) FILTER (
+            WHERE previous_balance IS NOT NULL
+        ), 0), 2
+    ) AS reconciliation_rate_percentage
+FROM reconciliation;
+
+
+-- ============================================================
+-- Query 36: Detailed Balance Discrepancy Identification
+-- ============================================================
+
+WITH transactions AS (
+    SELECT
+        'Main Checking' AS account_name,
+        date,
+        transaction_id,
+        description AS transaction_description,
+        category,
+        type,
+        amount,
+        balance,
+        CASE
+            WHEN type = 'Credit' THEN amount
+            WHEN type = 'Debit' THEN -amount
+        END AS signed_amount
+    FROM checking_account_main
+
+    UNION ALL
+
+    SELECT
+        'Secondary Checking',
+        date,
+        transaction_id,
+        description,
+        category,
+        type,
+        amount,
+        balance,
+        CASE
+            WHEN type = 'Credit' THEN amount
+            WHEN type = 'Debit' THEN -amount
+        END
+    FROM checking_account_secondary
+
+    UNION ALL
+
+    SELECT
+        'Credit Card',
+        date,
+        transaction_id,
+        vendor,
+        category,
+        type,
+        amount,
+        balance,
+        CASE
+            WHEN type = 'Debit' THEN amount
+            WHEN type = 'Credit' THEN -amount
+        END
+    FROM credit_card_account
+),
+validation AS (
+    SELECT
+        *,
+        LAG(balance) OVER (
+            PARTITION BY account_name
+            ORDER BY date, transaction_id
+        ) AS previous_balance,
+        COUNT(*) OVER (
+            PARTITION BY account_name, date
+        ) AS same_day_transactions
+    FROM transactions
+),
+reconciliation AS (
+    SELECT
+        *,
+        previous_balance + signed_amount
+            AS expected_balance
+    FROM validation
+)
+SELECT
+    account_name,
+    date,
+    transaction_id,
+    transaction_description,
+    category,
+    type,
+    amount,
+    previous_balance,
+    expected_balance,
+    balance AS recorded_balance,
+    balance - expected_balance AS balance_difference,
+    ABS(balance - expected_balance) AS absolute_difference,
+    same_day_transactions,
+    CASE
+        WHEN same_day_transactions > 1
+            THEN 'Verify Transaction Sequence'
+        ELSE 'Investigate Balance Difference'
+    END AS review_status
+FROM reconciliation
+WHERE previous_balance IS NOT NULL
+    AND balance <> expected_balance
+ORDER BY absolute_difference DESC, account_name, date;
+
+
+-- ============================================================
+-- Query 37: Cross-Account Transaction ID Validation
+-- ============================================================
+
+WITH transactions AS (
+    SELECT
+        'Main Checking' AS account_name,
+        transaction_id,
+        date,
+        amount
+    FROM checking_account_main
+
+    UNION ALL
+
+    SELECT
+        'Secondary Checking',
+        transaction_id,
+        date,
+        amount
+    FROM checking_account_secondary
+
+    UNION ALL
+
+    SELECT
+        'Credit Card',
+        transaction_id,
+        date,
+        amount
+    FROM credit_card_account
+)
+SELECT
+    transaction_id,
+    COUNT(*) AS total_occurrences,
+    COUNT(DISTINCT account_name) AS distinct_accounts,
+    STRING_AGG(
+        DISTINCT account_name, ', '
+        ORDER BY account_name
+    ) AS associated_accounts,
+    MIN(date) AS earliest_transaction_date,
+    MAX(date) AS latest_transaction_date,
+    MIN(amount) AS minimum_amount,
+    MAX(amount) AS maximum_amount
+FROM transactions
+GROUP BY transaction_id
+HAVING COUNT(DISTINCT account_name) > 1
+ORDER BY total_occurrences DESC, transaction_id;
+
+
+-- ============================================================
+-- Query 38: Potential Duplicate Financial Transactions
+-- ============================================================
+
+WITH transactions AS (
+    SELECT
+        'Main Checking' AS account_name,
+        date,
+        transaction_id,
+        description AS transaction_description,
+        category,
+        type,
+        amount
+    FROM checking_account_main
+
+    UNION ALL
+
+    SELECT
+        'Secondary Checking',
+        date,
+        transaction_id,
+        description,
+        category,
+        type,
+        amount
+    FROM checking_account_secondary
+
+    UNION ALL
+
+    SELECT
+        'Credit Card',
+        date,
+        transaction_id,
+        vendor,
+        category,
+        type,
+        amount
+    FROM credit_card_account
+)
+SELECT
+    account_name,
+    date,
+    transaction_description,
+    category,
+    type,
+    amount,
+    COUNT(*) AS duplicate_candidate_count,
+    COUNT(DISTINCT transaction_id)
+        AS distinct_transaction_ids,
+    STRING_AGG(
+        transaction_id, ', '
+        ORDER BY transaction_id
+    ) AS associated_transaction_ids,
+    SUM(amount) AS combined_transaction_amount,
+    (COUNT(*) - 1) * amount
+        AS potential_duplicate_amount
+FROM transactions
+GROUP BY
+    account_name,
+    date,
+    transaction_description,
+    category,
+    type,
+    amount
+HAVING COUNT(*) > 1
+ORDER BY potential_duplicate_amount DESC;
+
+
+-- ============================================================
+-- Query 39: Secondary Checking Transfer Analysis
+-- ============================================================
+
+SELECT
+    EXTRACT(YEAR FROM date) AS financial_year,
+    COUNT(*) AS transfer_transactions,
+    SUM(amount) AS total_incoming_transfers,
+    ROUND(AVG(amount), 2) AS average_transfer_amount,
+    MIN(amount) AS minimum_transfer_amount,
+    MAX(amount) AS maximum_transfer_amount,
+    MIN(date) AS first_transfer_date,
+    MAX(date) AS last_transfer_date,
+    COUNT(DISTINCT DATE_TRUNC('month', date))
+        AS months_with_transfers
+FROM checking_account_secondary
+WHERE type = 'Credit'
+    AND category = 'Transfer'
+GROUP BY financial_year
+ORDER BY financial_year;
+
+
+-- ============================================================
+-- Query 40: Exact-Date Inter-Account Transfer Matching
+-- ============================================================
+
+WITH incoming_transfers AS (
+    SELECT
+        transaction_id,
+        date,
+        amount
+    FROM checking_account_secondary
+    WHERE type = 'Credit'
+        AND category = 'Transfer'
+),
+candidate_matches AS (
+    SELECT
+        s.transaction_id AS secondary_transaction_id,
+        s.date AS transfer_date,
+        s.amount AS transfer_amount,
+        m.transaction_id AS main_transaction_id,
+        m.description AS main_description,
+        m.category AS main_category,
+        COUNT(m.transaction_id) OVER (
+            PARTITION BY s.transaction_id
+        ) AS candidate_count,
+        COUNT(s.transaction_id) OVER (
+            PARTITION BY m.transaction_id
+        ) AS source_reuse_count
+    FROM incoming_transfers s
+    LEFT JOIN checking_account_main m
+        ON s.date = m.date
+        AND s.amount = m.amount
+        AND m.type = 'Debit'
+)
+SELECT
+    secondary_transaction_id,
+    transfer_date,
+    transfer_amount,
+    main_transaction_id,
+    main_description,
+    main_category,
+    candidate_count,
+    CASE
+        WHEN main_transaction_id IS NULL
+            THEN 'No Exact-Date Candidate'
+        WHEN candidate_count > 1 OR source_reuse_count > 1
+            THEN 'Ambiguous Candidates'
+        ELSE 'Unique Exact-Date Candidate'
+    END AS matching_status
+FROM candidate_matches
+ORDER BY transfer_date, secondary_transaction_id;
+
+
+-- ============================================================
+-- Query 41: Flexible-Date Inter-Account Transfer Matching
+-- Matching tolerance: +/- 3 calendar days
+-- ============================================================
+
+WITH incoming_transfers AS (
+    SELECT
+        transaction_id,
+        date,
+        amount
+    FROM checking_account_secondary
+    WHERE type = 'Credit'
+        AND category = 'Transfer'
+),
+candidate_matches AS (
+    SELECT
+        s.transaction_id AS secondary_transaction_id,
+        s.date AS secondary_transfer_date,
+        s.amount AS transfer_amount,
+        m.transaction_id AS main_transaction_id,
+        m.date AS main_transaction_date,
+        m.description AS main_description,
+        m.category AS main_category,
+        ABS(DATE_DIFF('day', m.date, s.date))
+            AS date_difference_days,
+        COUNT(m.transaction_id) OVER (
+            PARTITION BY s.transaction_id
+        ) AS candidate_count,
+        COUNT(s.transaction_id) OVER (
+            PARTITION BY m.transaction_id
+        ) AS source_reuse_count
+    FROM incoming_transfers s
+    LEFT JOIN checking_account_main m
+        ON s.amount = m.amount
+        AND m.type = 'Debit'
+        AND ABS(DATE_DIFF('day', m.date, s.date)) <= 3
+)
+SELECT
+    *,
+    CASE
+        WHEN main_transaction_id IS NULL
+            THEN 'Unmatched Transfer'
+        WHEN candidate_count > 1 OR source_reuse_count > 1
+            THEN 'Ambiguous Candidates'
+        WHEN date_difference_days = 0
+            THEN 'Unique Exact-Date Candidate'
+        ELSE 'Unique Flexible-Date Candidate'
+    END AS matching_status
+FROM candidate_matches
+ORDER BY secondary_transfer_date, date_difference_days;
+
+
+-- ============================================================
+-- Query 42: Credit Card Payment Reconciliation
+-- Matching tolerance: exact amount and +/- 3 calendar days
+-- ============================================================
+
+WITH bank_debits AS (
+    SELECT
+        'Main Checking' AS bank_account,
+        transaction_id,
+        date,
+        description,
+        category,
+        amount
+    FROM checking_account_main
+    WHERE type = 'Debit'
+
+    UNION ALL
+
+    SELECT
+        'Secondary Checking',
+        transaction_id,
+        date,
+        description,
+        category,
+        amount
+    FROM checking_account_secondary
+    WHERE type = 'Debit'
+),
+card_payments AS (
+    SELECT
+        transaction_id,
+        date,
+        vendor,
+        amount
+    FROM credit_card_account
+    WHERE type = 'Credit'
+        AND category = 'Payment'
+),
+candidate_matches AS (
+    SELECT
+        c.transaction_id AS card_transaction_id,
+        c.date AS card_payment_date,
+        c.vendor,
+        c.amount AS card_payment_amount,
+        b.bank_account,
+        b.transaction_id AS bank_transaction_id,
+        b.date AS bank_transaction_date,
+        b.description AS bank_description,
+        b.category AS bank_category,
+        b.amount AS bank_payment_amount,
+        ABS(DATE_DIFF('day', b.date, c.date))
+            AS date_difference_days,
+        COUNT(b.transaction_id) OVER (
+            PARTITION BY c.transaction_id
+        ) AS candidate_count,
+        COUNT(c.transaction_id) OVER (
+            PARTITION BY b.bank_account, b.transaction_id
+        ) AS bank_transaction_reuse_count
+    FROM card_payments c
+    LEFT JOIN bank_debits b
+        ON c.amount = b.amount
+        AND ABS(DATE_DIFF('day', b.date, c.date)) <= 3
+)
+SELECT
+    *,
+    CASE
+        WHEN bank_transaction_id IS NULL
+            THEN 'Unmatched Payment'
+        WHEN candidate_count > 1
+             OR bank_transaction_reuse_count > 1
+            THEN 'Ambiguous Candidates'
+        WHEN date_difference_days = 0
+            THEN 'Unique Exact-Date Candidate'
+        ELSE 'Unique Flexible-Date Candidate'
+    END AS reconciliation_status
+FROM candidate_matches
+ORDER BY card_payment_date, date_difference_days;
+
+
+-- ============================================================
+-- Query 43: Unmatched Credit Card Payment Identification
+-- ============================================================
+
+WITH bank_debits AS (
+    SELECT date, amount
+    FROM checking_account_main
+    WHERE type = 'Debit'
+
+    UNION ALL
+
+    SELECT date, amount
+    FROM checking_account_secondary
+    WHERE type = 'Debit'
+),
+payment_validation AS (
+    SELECT
+        c.transaction_id,
+        c.date AS payment_date,
+        c.vendor,
+        c.amount AS payment_amount,
+        CASE
+            WHEN EXISTS (
+                SELECT 1
+                FROM bank_debits b
+                WHERE b.amount = c.amount
+                    AND ABS(
+                        DATE_DIFF('day', b.date, c.date)
+                    ) <= 3
+            )
+            THEN 'Candidate Available'
+            ELSE 'Unmatched Payment'
+        END AS matching_status
+    FROM credit_card_account c
+    WHERE c.type = 'Credit'
+        AND c.category = 'Payment'
+)
+SELECT
+    EXTRACT(YEAR FROM payment_date) AS financial_year,
+    COUNT(*) AS total_card_payments,
+    SUM(payment_amount) AS total_payment_amount,
+    COUNT(*) FILTER (
+        WHERE matching_status = 'Candidate Available'
+    ) AS payments_with_candidates,
+    SUM(CASE
+        WHEN matching_status = 'Candidate Available'
+        THEN payment_amount ELSE 0
+    END) AS candidate_payment_amount,
+    COUNT(*) FILTER (
+        WHERE matching_status = 'Unmatched Payment'
+    ) AS unmatched_payments,
+    SUM(CASE
+        WHEN matching_status = 'Unmatched Payment'
+        THEN payment_amount ELSE 0
+    END) AS unmatched_payment_amount,
+    ROUND(
+        100.0 * COUNT(*) FILTER (
+            WHERE matching_status = 'Candidate Available'
+        ) / NULLIF(COUNT(*), 0), 2
+    ) AS candidate_coverage_percentage
+FROM payment_validation
+GROUP BY financial_year
+ORDER BY financial_year;
+
+
+-- ============================================================
+-- Query 44: Monthly Credit Card Balance Reconciliation
+-- ============================================================
+
+WITH monthly_activity AS (
+    SELECT
+        DATE_TRUNC('month', date)::DATE AS financial_month,
+        FIRST(
+            balance -
+            CASE
+                WHEN type = 'Debit' THEN amount
+                WHEN type = 'Credit' THEN -amount
+            END
+            ORDER BY date, transaction_id
+        ) AS inferred_opening_balance,
+        SUM(CASE WHEN type = 'Debit'
+            THEN amount ELSE 0 END) AS total_purchases,
+        SUM(CASE WHEN type = 'Credit'
+            THEN amount ELSE 0 END) AS total_payments,
+        LAST(
+            balance ORDER BY date, transaction_id
+        ) AS recorded_closing_balance
+    FROM credit_card_account
+    GROUP BY financial_month
+),
+monthly_reconciliation AS (
+    SELECT
+        *,
+        LAG(recorded_closing_balance) OVER (
+            ORDER BY financial_month
+        ) AS previous_month_closing_balance
+    FROM monthly_activity
+),
+expected_balances AS (
+    SELECT
+        *,
+        COALESCE(
+            previous_month_closing_balance,
+            inferred_opening_balance
+        ) AS opening_balance,
+        COALESCE(
+            previous_month_closing_balance,
+            inferred_opening_balance
+        ) + total_purchases - total_payments
+            AS expected_closing_balance
+    FROM monthly_reconciliation
+)
+SELECT
+    financial_month,
+    opening_balance,
+    total_purchases,
+    total_payments,
+    expected_closing_balance,
+    recorded_closing_balance,
+    recorded_closing_balance - expected_closing_balance
+        AS reconciliation_difference,
+    CASE
+        WHEN recorded_closing_balance = expected_closing_balance
+            THEN 'Balanced'
+        ELSE 'Balance Discrepancy'
+    END AS reconciliation_status
+FROM expected_balances
+ORDER BY financial_month;
+
+
+-- ============================================================
+-- Query 45: Financial Reconciliation Scorecard
+-- ============================================================
+
+WITH transactions AS (
+    SELECT
+        'Main Checking' AS account_name,
+        date,
+        transaction_id,
+        balance,
+        CASE
+            WHEN type = 'Credit' THEN amount
+            WHEN type = 'Debit' THEN -amount
+        END AS signed_amount
+    FROM checking_account_main
+
+    UNION ALL
+
+    SELECT
+        'Secondary Checking',
+        date,
+        transaction_id,
+        balance,
+        CASE
+            WHEN type = 'Credit' THEN amount
+            WHEN type = 'Debit' THEN -amount
+        END
+    FROM checking_account_secondary
+
+    UNION ALL
+
+    SELECT
+        'Credit Card',
+        date,
+        transaction_id,
+        balance,
+        CASE
+            WHEN type = 'Debit' THEN amount
+            WHEN type = 'Credit' THEN -amount
+        END
+    FROM credit_card_account
+),
+validation AS (
+    SELECT
+        *,
+        LAG(balance) OVER (
+            PARTITION BY account_name
+            ORDER BY date, transaction_id
+        ) AS previous_balance
+    FROM transactions
+),
+reconciliation AS (
+    SELECT
+        *,
+        previous_balance + signed_amount
+            AS expected_balance
+    FROM validation
+),
+scorecard AS (
+    SELECT
+        account_name,
+        COUNT(*) AS total_transactions,
+        COUNT(*) FILTER (
+            WHERE previous_balance IS NULL
+        ) AS opening_transactions,
+        COUNT(*) FILTER (
+            WHERE previous_balance IS NOT NULL
+        ) AS validated_transactions,
+        COUNT(*) FILTER (
+            WHERE balance = expected_balance
+        ) AS matched_transactions,
+        COUNT(*) FILTER (
+            WHERE balance <> expected_balance
+        ) AS mismatched_transactions,
+        COALESCE(
+            SUM(ABS(balance - expected_balance)), 0
+        ) AS total_absolute_balance_difference
+    FROM reconciliation
+    GROUP BY account_name
+),
+combined_scorecard AS (
+    SELECT * FROM scorecard
+
+    UNION ALL
+
+    SELECT
+        'Overall',
+        SUM(total_transactions),
+        SUM(opening_transactions),
+        SUM(validated_transactions),
+        SUM(matched_transactions),
+        SUM(mismatched_transactions),
+        SUM(total_absolute_balance_difference)
+    FROM scorecard
+)
+SELECT
+    *,
+    ROUND(
+        100.0 * matched_transactions /
+        NULLIF(validated_transactions, 0), 2
+    ) AS reconciliation_rate_percentage,
+    CASE
+        WHEN validated_transactions = 0
+            THEN 'Insufficient Transactions'
+        WHEN matched_transactions = validated_transactions
+            THEN 'Fully Balanced'
+        WHEN matched_transactions * 1.0 /
+             validated_transactions >= 0.95
+            THEN 'Minor Exceptions - Review Required'
+        WHEN matched_transactions * 1.0 /
+             validated_transactions >= 0.80
+            THEN 'Moderate Exceptions - Review Required'
+        ELSE 'Critical Review Required'
+    END AS reconciliation_status
+FROM combined_scorecard
+ORDER BY
+    CASE WHEN account_name = 'Overall' THEN 1 ELSE 0 END,
+    account_name;
+
+
+-- ============================================================
+-- END OF DAY 3
+-- ============================================================
