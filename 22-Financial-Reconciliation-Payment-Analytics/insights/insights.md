@@ -507,3 +507,202 @@ The findings establish a foundation for payroll reconciliation,
 financial exception management, and automated financial controls.
 
 ---
+
+# Day 4 – Payroll Analytics & Reconciliation
+
+## 1. Objective
+
+Analyze payroll expenditure, employee compensation, tax deductions,
+employer contributions, gross-to-net calculations, and payroll-to-bank
+reconciliation to identify financial control gaps.
+
+## 2. Payroll Overview
+
+| Metric | Gusto Payroll | Gusto Payroll BC |
+|---|---:|---:|
+| Total Records | 92 | 266 |
+| Unique Payees | 4 | 6 |
+| Payroll Dates | 23 | 52 |
+| Recorded Payments / Net Pay | 159,854 | 306,005.64 |
+
+A total of 358 payroll records were analyzed across both datasets.
+The payroll sources were evaluated independently.
+
+## 3. Annual Payroll Performance
+
+### Gusto Payroll
+
+| Year | Payment Records | Total Payroll |
+|---|---:|---:|
+| 2022 | 44 | 76,488 |
+| 2023 | 48 | 83,366 |
+| Total | 92 | 159,854 |
+
+Key Findings:
+
+- Recorded annual payroll increased by 6,878, representing 8.99% growth.
+- The number of unique payees remained constant at four.
+- The annual increase was influenced by 12 observed payroll months
+  in 2023 compared with 11 in 2022.
+- Employee payments totaled 132,001, representing 82.58% of payroll.
+- Contractor payments totaled 27,853, representing 17.42% of payroll.
+
+### Gusto Payroll BC
+
+| Year | Gross Pay | Net Pay | Records |
+|---|---:|---:|---:|
+| 2022 | 201,149.99 | 155,570.23 | 136 |
+| 2023 | 194,361.63 | 150,435.41 | 130 |
+| Total | 395,511.62 | 306,005.64 | 266 |
+
+- Gross payroll decreased by approximately 3.37% in 2023.
+- Net payroll decreased by approximately 3.30%.
+- Unique payees decreased from six to five.
+- Seasonal Barista payments were recorded in 2022 but not in 2023.
+
+## 4. Compensation Analysis
+
+### Gusto Payroll by Role
+
+| Role | Total Compensation | Payroll Share |
+|---|---:|---:|
+| Barista | 81,246 | 50.83% |
+| Manager | 50,755 | 31.75% |
+| Marketing Contractor | 27,853 | 17.42% |
+
+### BC Payroll by Role
+
+| Role | Gross Compensation |
+|---|---:|
+| Barista | 133,720.57 |
+| Owner | 103,913.91 |
+| Manager | 77,792.97 |
+| Independent Contractor | 72,880.42 |
+| Seasonal Barista | 7,203.75 |
+
+Baristas represented the largest combined compensation category
+in both payroll datasets. The Owner received the highest individual
+gross compensation in the BC payroll dataset.
+
+## 5. Payroll Taxes and Employer Contributions
+
+| Deduction Category | Total Amount |
+|---|---:|
+| Federal Tax | 46,003.87 |
+| Provincial Tax | 19,046.79 |
+| Employee CPP | 19,196.57 |
+| Employee EI | 5,258.92 |
+| Other Deductions | 0.00 |
+| Total Recorded Deductions | 89,506.15 |
+
+Key Findings:
+
+- Federal tax represented 51.40% of recorded deductions.
+- Non-contractor roles had an effective deduction rate of 24.58%.
+- Independent contractors had an effective deduction rate of 14%.
+- Total employer CPP contributions were 19,196.57.
+- Total employer EI contributions were 7,362.43.
+- Total employer contributions amounted to 26,559.00.
+- Estimated base employer payroll cost was 422,070.62.
+- Non-contractor roles had an employer contribution rate of 8.23%.
+
+## 6. Gross-to-Net Payroll Reconciliation
+
+| Reconciliation Status | Records | Percentage |
+|---|---:|---:|
+| Base Formula Match | 256 | 96.24% |
+| Unreconciled | 10 | 3.76% |
+| Total | 266 | 100% |
+
+Reconciliation Formula:
+
+Expected Net Pay = Gross Pay - Recorded Deductions
+
+Key Findings:
+
+- 256 payroll records matched the base formula within the
+  configured tolerance of 0.01.
+- Ten records remained outside the configured tolerance.
+- The total minimum absolute difference for these exceptions
+  was only 0.14.
+- The maximum exception difference was 0.02.
+- Minor differences suggest potential rounding-related variances,
+  rather than material payroll calculation errors.
+
+## 7. Payroll-to-Bank Reconciliation
+
+| Metric | Result |
+|---|---:|
+| Recorded Gusto Payroll | 159,854 |
+| Secondary Checking Payroll Debits | 97,811 |
+| Aggregate Amount Difference | 62,043 |
+| Bank-to-Payroll Amount Ratio | 61.19% |
+| Months Evaluated | 24 |
+| Matching Months | 0 |
+| Months Requiring Review | 24 |
+
+Key Findings:
+
+- No monthly payroll amount matched the corresponding bank amount.
+- January 2022 had no corresponding Gusto payroll records.
+- The remaining 23 months had payroll amount differences.
+- Bank payroll debits represented 61.19% of recorded Gusto payments.
+- Missing settlement references prevent definitive transaction-level
+  reconciliation.
+- The aggregate difference is an investigation item, not a
+  confirmed financial loss or unpaid payroll balance.
+
+## 8. Payroll Financial Control Scorecard
+
+| Financial Control | Pass Rate | Status |
+|---|---:|---|
+| Gusto Positive Payments | 100% | Passed |
+| Gusto Employee-Date Uniqueness | 100% | Passed |
+| BC Employee-Date Uniqueness | 100% | Passed |
+| BC Positive Gross Pay | 100% | Passed |
+| BC Nonnegative Net Pay | 100% | Passed |
+| BC Nonnegative Deductions | 100% | Passed |
+| BC Nonnegative Employer Contributions | 100% | Passed |
+| BC Gross-to-Net Reconciliation | 96.24% | Review Required |
+| Gusto Monthly Bank Matching | 0% | Review Required |
+
+Seven of nine payroll controls passed completely.
+The remaining two controls require additional investigation.
+
+## 9. Business Recommendations
+
+- Implement automated payroll-to-bank reconciliation.
+- Introduce common payroll batch and settlement identifiers.
+- Use fixed-precision decimal calculations for financial amounts.
+- Establish an approved payroll rounding tolerance.
+- Monitor monthly payroll reconciliation exceptions.
+- Include employer contributions in workforce cost forecasting.
+- Investigate missing payroll periods and funding account differences.
+
+## 10. Dataset Limitations
+
+- Payroll currency and organizational relationships are unverified.
+- Payroll datasets cannot be safely consolidated without additional
+  supporting information.
+- Bank and payroll records lack common settlement identifiers.
+- Gross-to-net differences may be affected by rounding and
+  floating-point precision.
+- Estimated employer costs exclude unverified benefits and expenses.
+- Payroll deduction rates describe the dataset and do not establish
+  statutory tax compliance.
+
+## 11. Conclusion
+
+Day 4 established a comprehensive payroll analytics and reconciliation
+framework covering compensation, deductions, employer costs, and
+financial controls.
+
+The BC payroll dataset achieved a 96.24% gross-to-net reconciliation
+rate, with only minor monetary exceptions. However, payroll-to-bank
+matching identified an aggregate amount difference of 62,043 that
+requires further investigation.
+
+These findings demonstrate the importance of automated reconciliation,
+financial data precision, and exception-based monitoring.
+
+Status: Completed
