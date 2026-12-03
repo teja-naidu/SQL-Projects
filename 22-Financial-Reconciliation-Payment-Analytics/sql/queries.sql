@@ -2541,3 +2541,739 @@ ORDER BY
 -- ============================================================
 -- END OF DAY 3
 -- ============================================================
+
+-- ============================================================
+-- DAY 4: PAYROLL ANALYTICS & RECONCILIATION
+-- Queries 46-60
+-- ============================================================
+
+
+-- ============================================================
+-- QUERY 46: Payroll Overview
+-- ============================================================
+
+SELECT
+    'Gusto Payroll' AS payroll_source,
+    COUNT(*) AS total_records,
+    COUNT(DISTINCT employee_id) AS unique_payees,
+    COUNT(DISTINCT pay_date) AS payroll_dates,
+    MIN(pay_date) AS first_payroll_date,
+    MAX(pay_date) AS last_payroll_date,
+    ROUND(SUM(amount), 2) AS total_recorded_payments
+FROM gusto_payroll
+
+UNION ALL
+
+SELECT
+    'Gusto Payroll BC',
+    COUNT(*),
+    COUNT(DISTINCT employee_id),
+    COUNT(DISTINCT pay_date),
+    MIN(pay_date),
+    MAX(pay_date),
+    ROUND(SUM(net_pay), 2)
+FROM gusto_payroll_bc;
+
+
+-- ============================================================
+-- QUERY 47: Annual Payroll Expenditure and YoY Growth
+-- ============================================================
+
+WITH annual_payroll AS (
+    SELECT
+        YEAR(pay_date) AS payroll_year,
+        COUNT(*) AS payment_records,
+        COUNT(DISTINCT employee_id) AS unique_payees,
+        SUM(amount) AS total_payroll
+    FROM gusto_payroll
+    GROUP BY YEAR(pay_date)
+),
+growth_analysis AS (
+    SELECT
+        *,
+        LAG(total_payroll) OVER (
+            ORDER BY payroll_year
+        ) AS previous_year_payroll
+    FROM annual_payroll
+)
+SELECT
+    payroll_year,
+    payment_records,
+    unique_payees,
+    total_payroll,
+    previous_year_payroll,
+    total_payroll - previous_year_payroll
+        AS annual_payroll_change,
+    ROUND(
+        100.0 * (total_payroll - previous_year_payroll)
+        / NULLIF(previous_year_payroll, 0),
+        2
+    ) AS yoy_growth_percentage
+FROM growth_analysis
+ORDER BY payroll_year;
+
+
+-- ============================================================
+-- QUERY 48: Monthly Payroll Trends
+-- ============================================================
+
+WITH monthly_payroll AS (
+    SELECT
+        DATE_TRUNC('month', pay_date)::DATE AS payroll_month,
+        COUNT(*) AS payment_records,
+        COUNT(DISTINCT employee_id) AS unique_payees,
+        SUM(amount) AS total_payroll,
+        ROUND(AVG(amount), 2) AS average_payment
+    FROM gusto_payroll
+    GROUP BY 1
+)
+SELECT
+    *,
+    ROUND(
+        AVG(total_payroll) OVER (
+            ORDER BY payroll_month
+            ROWS BETWEEN 2 PRECEDING AND CURRENT ROW
+        ),
+        2
+    ) AS rolling_3_observed_month_average
+FROM monthly_payroll
+ORDER BY payroll_month;
+
+
+-- ============================================================
+-- QUERY 49: Employee-Level Compensation Analysis
+-- ============================================================
+
+SELECT
+    employee_id,
+    role,
+    COUNT(*) AS payment_count,
+    MIN(pay_date) AS first_payment_date,
+    MAX(pay_date) AS last_payment_date,
+    SUM(amount) AS total_compensation,
+    ROUND(AVG(amount), 2) AS average_payment,
+    MIN(amount) AS minimum_payment,
+    MAX(amount) AS maximum_payment,
+    ROUND(
+        100.0 * SUM(amount)
+        / NULLIF(
+            (SELECT SUM(amount) FROM gusto_payroll), 0
+        ),
+        2
+    ) AS payroll_share_percentage
+FROM gusto_payroll
+GROUP BY employee_id, role
+ORDER BY total_compensation DESC;
+
+
+-- ============================================================
+-- QUERY 50: Role-Wise Compensation Analysis
+-- ============================================================
+
+SELECT
+    role,
+    COUNT(DISTINCT employee_id) AS unique_payees,
+    COUNT(*) AS payment_records,
+    SUM(amount) AS total_compensation,
+    ROUND(AVG(amount), 2) AS average_payment,
+    ROUND(
+        SUM(amount) * 1.0
+        / NULLIF(COUNT(DISTINCT employee_id), 0),
+        2
+    ) AS average_compensation_per_payee,
+    ROUND(
+        100.0 * SUM(amount)
+        / NULLIF(
+            (SELECT SUM(amount) FROM gusto_payroll), 0
+        ),
+        2
+    ) AS payroll_share_percentage
+FROM gusto_payroll
+GROUP BY role
+ORDER BY total_compensation DESC;
+
+
+-- ============================================================
+-- QUERY 51: Employee vs Contractor Payment Analysis
+-- ============================================================
+
+SELECT
+    YEAR(pay_date) AS payroll_year,
+    type AS payment_type,
+    COUNT(DISTINCT employee_id) AS unique_payees,
+    COUNT(*) AS payment_records,
+    SUM(amount) AS total_payments,
+    ROUND(AVG(amount), 2) AS average_payment,
+    ROUND(
+        100.0 * SUM(amount)
+        / NULLIF(
+            SUM(SUM(amount)) OVER (
+                PARTITION BY YEAR(pay_date)
+            ), 0
+        ),
+        2
+    ) AS annual_payroll_share_percentage
+FROM gusto_payroll
+GROUP BY YEAR(pay_date), type
+ORDER BY payroll_year, total_payments DESC;
+
+
+-- ============================================================
+-- QUERY 52: BC Payroll Annual Financial Summary
+-- ============================================================
+
+SELECT
+    YEAR(pay_date) AS payroll_year,
+    COUNT(*) AS payroll_records,
+    COUNT(DISTINCT employee_id) AS unique_payees,
+    COUNT(DISTINCT pay_date) AS payroll_dates,
+    ROUND(SUM(gross_pay), 2) AS total_gross_pay,
+    ROUND(SUM(net_pay), 2) AS total_net_pay,
+    ROUND(SUM(gross_pay - net_pay), 2)
+        AS gross_to_net_difference,
+    ROUND(SUM(tips), 2) AS total_tips,
+    ROUND(SUM(travel_reimbursement), 2)
+        AS total_travel_reimbursement,
+    ROUND(SUM(employer_cpp), 2) AS total_employer_cpp,
+    ROUND(SUM(employer_ei), 2) AS total_employer_ei,
+    ROUND(
+        100.0 * SUM(net_pay)
+        / NULLIF(SUM(gross_pay), 0),
+        2
+    ) AS net_to_gross_percentage
+FROM gusto_payroll_bc
+GROUP BY YEAR(pay_date)
+ORDER BY payroll_year;
+
+
+-- ============================================================
+-- QUERY 53: BC Payroll Monthly Trends
+-- ============================================================
+
+WITH monthly_bc_payroll AS (
+    SELECT
+        DATE_TRUNC('month', pay_date)::DATE AS payroll_month,
+        COUNT(*) AS payroll_records,
+        COUNT(DISTINCT employee_id) AS unique_payees,
+        ROUND(SUM(gross_pay), 2) AS gross_payroll,
+        ROUND(SUM(net_pay), 2) AS net_payroll,
+        ROUND(SUM(gross_pay - net_pay), 2)
+            AS gross_to_net_difference
+    FROM gusto_payroll_bc
+    GROUP BY 1
+)
+SELECT
+    *,
+    ROUND(
+        gross_payroll - LAG(gross_payroll) OVER (
+            ORDER BY payroll_month
+        ),
+        2
+    ) AS monthly_gross_payroll_change,
+    ROUND(
+        100.0 * (
+            gross_payroll - LAG(gross_payroll) OVER (
+                ORDER BY payroll_month
+            )
+        ) / NULLIF(
+            LAG(gross_payroll) OVER (
+                ORDER BY payroll_month
+            ), 0
+        ),
+        2
+    ) AS monthly_growth_percentage
+FROM monthly_bc_payroll
+ORDER BY payroll_month;
+
+
+-- ============================================================
+-- QUERY 54: BC Employee Compensation Analysis
+-- ============================================================
+
+SELECT
+    employee_id,
+    role,
+    COUNT(*) AS payroll_records,
+    ROUND(SUM(gross_pay), 2) AS total_gross_pay,
+    ROUND(SUM(net_pay), 2) AS total_net_pay,
+    ROUND(AVG(gross_pay), 2) AS average_gross_pay,
+    ROUND(AVG(net_pay), 2) AS average_net_pay,
+    ROUND(SUM(tips), 2) AS total_tips,
+    ROUND(SUM(travel_reimbursement), 2)
+        AS total_travel_reimbursement,
+    ROUND(
+        100.0 * SUM(gross_pay)
+        / NULLIF(
+            (SELECT SUM(gross_pay) FROM gusto_payroll_bc),
+            0
+        ),
+        2
+    ) AS gross_payroll_share_percentage
+FROM gusto_payroll_bc
+GROUP BY employee_id, role
+ORDER BY total_gross_pay DESC;
+
+
+-- ============================================================
+-- QUERY 55: Payroll Tax and Deduction Analysis
+-- ============================================================
+
+WITH deductions AS (
+    SELECT
+        'Federal Tax' AS deduction_type,
+        SUM(federal_tax) AS total_amount
+    FROM gusto_payroll_bc
+
+    UNION ALL
+
+    SELECT 'Provincial Tax', SUM(provincial_tax)
+    FROM gusto_payroll_bc
+
+    UNION ALL
+
+    SELECT 'Employee CPP', SUM(cpp)
+    FROM gusto_payroll_bc
+
+    UNION ALL
+
+    SELECT 'Employee EI', SUM(ei)
+    FROM gusto_payroll_bc
+
+    UNION ALL
+
+    SELECT 'Other Deductions', SUM(other_deductions)
+    FROM gusto_payroll_bc
+)
+SELECT
+    deduction_type,
+    ROUND(total_amount, 2) AS total_amount,
+    ROUND(
+        100.0 * total_amount
+        / NULLIF(SUM(total_amount) OVER (), 0),
+        2
+    ) AS deduction_share_percentage
+FROM deductions
+ORDER BY total_amount DESC;
+
+
+-- ============================================================
+-- QUERY 56: Employer Payroll Cost Analysis
+-- ============================================================
+
+SELECT
+    YEAR(pay_date) AS payroll_year,
+    role,
+    COUNT(DISTINCT employee_id) AS unique_payees,
+    ROUND(SUM(gross_pay), 2) AS gross_payroll,
+    ROUND(SUM(employer_cpp), 2) AS employer_cpp,
+    ROUND(SUM(employer_ei), 2) AS employer_ei,
+    ROUND(
+        SUM(employer_cpp + employer_ei),
+        2
+    ) AS total_employer_contributions,
+    ROUND(
+        SUM(gross_pay + employer_cpp + employer_ei),
+        2
+    ) AS estimated_base_employer_cost,
+    ROUND(
+        100.0 * SUM(employer_cpp + employer_ei)
+        / NULLIF(SUM(gross_pay), 0),
+        2
+    ) AS employer_contribution_percentage
+FROM gusto_payroll_bc
+GROUP BY YEAR(pay_date), role
+ORDER BY payroll_year, estimated_base_employer_cost DESC;
+
+
+-- ============================================================
+-- QUERY 57: Gross-to-Net Payroll Reconciliation
+-- Evaluate alternative treatments of tips and reimbursements
+-- ============================================================
+
+WITH payroll_calculation AS (
+    SELECT
+        employee_id,
+        pay_date,
+        role,
+        gross_pay,
+        net_pay,
+        tips,
+        travel_reimbursement,
+        federal_tax
+            + provincial_tax
+            + cpp
+            + ei
+            + other_deductions AS total_deductions
+    FROM gusto_payroll_bc
+),
+reconciliation AS (
+    SELECT
+        *,
+        ROUND(
+            gross_pay - total_deductions,
+            2
+        ) AS expected_net_base,
+        ROUND(
+            gross_pay - total_deductions + tips,
+            2
+        ) AS expected_net_with_tips,
+        ROUND(
+            gross_pay - total_deductions
+            + travel_reimbursement,
+            2
+        ) AS expected_net_with_reimbursement,
+        ROUND(
+            gross_pay - total_deductions
+            + tips + travel_reimbursement,
+            2
+        ) AS expected_net_with_both
+    FROM payroll_calculation
+),
+classified AS (
+    SELECT
+        *,
+        CASE
+            WHEN ABS(expected_net_base - net_pay) <= 0.01
+                THEN 'Base Formula Match'
+            WHEN ABS(expected_net_with_tips - net_pay) <= 0.01
+                THEN 'Tips Formula Match'
+            WHEN ABS(
+                expected_net_with_reimbursement - net_pay
+            ) <= 0.01
+                THEN 'Reimbursement Formula Match'
+            WHEN ABS(expected_net_with_both - net_pay) <= 0.01
+                THEN 'Tips and Reimbursement Match'
+            ELSE 'Unreconciled'
+        END AS reconciliation_status,
+        LEAST(
+            ABS(expected_net_base - net_pay),
+            ABS(expected_net_with_tips - net_pay),
+            ABS(expected_net_with_reimbursement - net_pay),
+            ABS(expected_net_with_both - net_pay)
+        ) AS minimum_absolute_difference
+    FROM reconciliation
+)
+SELECT
+    reconciliation_status,
+    COUNT(*) AS payroll_records,
+    ROUND(SUM(gross_pay), 2) AS total_gross_pay,
+    ROUND(SUM(net_pay), 2) AS total_recorded_net_pay,
+    ROUND(
+        SUM(minimum_absolute_difference), 2
+    ) AS total_minimum_absolute_difference,
+    ROUND(
+        MAX(minimum_absolute_difference), 2
+    ) AS maximum_minimum_difference,
+    ROUND(
+        100.0 * COUNT(*)
+        / SUM(COUNT(*)) OVER (),
+        2
+    ) AS record_share_percentage
+FROM classified
+GROUP BY reconciliation_status
+ORDER BY payroll_records DESC;
+
+
+-- ============================================================
+-- QUERY 58: Payroll Deduction Rate Analysis by Role
+-- ============================================================
+
+SELECT
+    role,
+    COUNT(DISTINCT employee_id) AS unique_payees,
+    COUNT(*) AS payroll_records,
+    ROUND(SUM(gross_pay), 2) AS gross_payroll,
+    ROUND(
+        SUM(federal_tax + provincial_tax),
+        2
+    ) AS total_income_tax,
+    ROUND(SUM(cpp + ei), 2)
+        AS employee_cpp_ei_contributions,
+    ROUND(SUM(other_deductions), 2)
+        AS other_deductions,
+    ROUND(
+        SUM(
+            federal_tax + provincial_tax
+            + cpp + ei + other_deductions
+        ),
+        2
+    ) AS total_recorded_deductions,
+    ROUND(
+        100.0 * SUM(
+            federal_tax + provincial_tax
+            + cpp + ei + other_deductions
+        ) / NULLIF(SUM(gross_pay), 0),
+        2
+    ) AS effective_deduction_rate_percentage,
+    ROUND(
+        100.0 * SUM(net_pay)
+        / NULLIF(SUM(gross_pay), 0),
+        2
+    ) AS net_to_gross_percentage
+FROM gusto_payroll_bc
+GROUP BY role
+ORDER BY effective_deduction_rate_percentage DESC;
+
+
+-- ============================================================
+-- QUERY 59: Payroll-to-Bank Reconciliation
+-- Compare monthly Gusto payments against secondary checking
+-- payroll debits
+-- ============================================================
+
+WITH payroll_monthly AS (
+    SELECT
+        DATE_TRUNC('month', pay_date)::DATE AS payroll_month,
+        COUNT(*) AS payroll_payment_records,
+        COUNT(DISTINCT pay_date) AS payroll_dates,
+        SUM(amount) AS recorded_payroll_amount
+    FROM gusto_payroll
+    GROUP BY 1
+),
+bank_monthly AS (
+    SELECT
+        DATE_TRUNC('month', date)::DATE AS payroll_month,
+        COUNT(*) AS bank_payroll_transactions,
+        SUM(amount) AS bank_payroll_amount
+    FROM checking_account_secondary
+    WHERE LOWER(TRIM(category)) = 'payroll'
+      AND LOWER(TRIM(type)) = 'debit'
+    GROUP BY 1
+)
+SELECT
+    COALESCE(p.payroll_month, b.payroll_month)
+        AS payroll_month,
+    COALESCE(p.payroll_payment_records, 0)
+        AS payroll_payment_records,
+    COALESCE(p.payroll_dates, 0)
+        AS payroll_dates,
+    COALESCE(b.bank_payroll_transactions, 0)
+        AS bank_payroll_transactions,
+    COALESCE(p.recorded_payroll_amount, 0)
+        AS recorded_payroll_amount,
+    COALESCE(b.bank_payroll_amount, 0)
+        AS bank_payroll_amount,
+    COALESCE(p.recorded_payroll_amount, 0)
+        - COALESCE(b.bank_payroll_amount, 0)
+        AS payroll_difference,
+    ROUND(
+        100.0 * b.bank_payroll_amount
+        / NULLIF(p.recorded_payroll_amount, 0),
+        2
+    ) AS bank_to_payroll_amount_percentage,
+    CASE
+        WHEN p.payroll_month IS NULL
+            THEN 'Missing Payroll Records'
+        WHEN b.payroll_month IS NULL
+            THEN 'Missing Bank Payroll Records'
+        WHEN ABS(
+            p.recorded_payroll_amount - b.bank_payroll_amount
+        ) <= 0.01
+            THEN 'Monthly Amount Match'
+        ELSE 'Amount Difference - Review Required'
+    END AS reconciliation_status
+FROM payroll_monthly p
+FULL OUTER JOIN bank_monthly b
+    ON p.payroll_month = b.payroll_month
+ORDER BY payroll_month;
+
+
+-- ============================================================
+-- QUERY 60: Payroll Financial Control Scorecard
+-- ============================================================
+
+WITH bc_calculation AS (
+    SELECT
+        *,
+        gross_pay - (
+            federal_tax + provincial_tax
+            + cpp + ei + other_deductions
+        ) AS expected_net_base
+    FROM gusto_payroll_bc
+),
+bc_validation AS (
+    SELECT
+        *,
+        LEAST(
+            ABS(ROUND(expected_net_base, 2) - net_pay),
+            ABS(ROUND(expected_net_base + tips, 2) - net_pay),
+            ABS(
+                ROUND(
+                    expected_net_base + travel_reimbursement,
+                    2
+                ) - net_pay
+            ),
+            ABS(
+                ROUND(
+                    expected_net_base + tips
+                    + travel_reimbursement,
+                    2
+                ) - net_pay
+            )
+        ) AS minimum_difference
+    FROM bc_calculation
+),
+gusto_duplicate_groups AS (
+    SELECT employee_id, pay_date
+    FROM gusto_payroll
+    GROUP BY employee_id, pay_date
+    HAVING COUNT(*) > 1
+),
+bc_duplicate_groups AS (
+    SELECT employee_id, pay_date
+    FROM gusto_payroll_bc
+    GROUP BY employee_id, pay_date
+    HAVING COUNT(*) > 1
+),
+payroll_monthly AS (
+    SELECT
+        DATE_TRUNC('month', pay_date)::DATE AS payroll_month,
+        SUM(amount) AS payroll_amount
+    FROM gusto_payroll
+    GROUP BY 1
+),
+bank_monthly AS (
+    SELECT
+        DATE_TRUNC('month', date)::DATE AS payroll_month,
+        SUM(amount) AS bank_amount
+    FROM checking_account_secondary
+    WHERE LOWER(TRIM(category)) = 'payroll'
+      AND LOWER(TRIM(type)) = 'debit'
+    GROUP BY 1
+),
+monthly_reconciliation AS (
+    SELECT
+        p.payroll_amount,
+        b.bank_amount
+    FROM payroll_monthly p
+    FULL OUTER JOIN bank_monthly b
+        ON p.payroll_month = b.payroll_month
+),
+controls AS (
+    SELECT
+        'Gusto Positive Payment Validation' AS control_name,
+        COUNT(*) AS total_checks,
+        COUNT(*) FILTER (
+            WHERE amount > 0
+        ) AS passed_checks
+    FROM gusto_payroll
+
+    UNION ALL
+
+    SELECT
+        'Gusto Employee-Date Uniqueness',
+        COUNT(*),
+        COUNT(*) FILTER (
+            WHERE NOT EXISTS (
+                SELECT 1
+                FROM gusto_duplicate_groups d
+                WHERE d.employee_id = g.employee_id
+                  AND d.pay_date = g.pay_date
+            )
+        )
+    FROM gusto_payroll g
+
+    UNION ALL
+
+    SELECT
+        'BC Employee-Date Uniqueness',
+        COUNT(*),
+        COUNT(*) FILTER (
+            WHERE NOT EXISTS (
+                SELECT 1
+                FROM bc_duplicate_groups d
+                WHERE d.employee_id = b.employee_id
+                  AND d.pay_date = b.pay_date
+            )
+        )
+    FROM gusto_payroll_bc b
+
+    UNION ALL
+
+    SELECT
+        'BC Positive Gross Pay Validation',
+        COUNT(*),
+        COUNT(*) FILTER (
+            WHERE gross_pay > 0
+        )
+    FROM gusto_payroll_bc
+
+    UNION ALL
+
+    SELECT
+        'BC Nonnegative Net Pay Validation',
+        COUNT(*),
+        COUNT(*) FILTER (
+            WHERE net_pay >= 0
+        )
+    FROM gusto_payroll_bc
+
+    UNION ALL
+
+    SELECT
+        'BC Nonnegative Deduction Validation',
+        COUNT(*),
+        COUNT(*) FILTER (
+            WHERE federal_tax >= 0
+              AND provincial_tax >= 0
+              AND cpp >= 0
+              AND ei >= 0
+              AND other_deductions >= 0
+        )
+    FROM gusto_payroll_bc
+
+    UNION ALL
+
+    SELECT
+        'BC Nonnegative Employer Contributions',
+        COUNT(*),
+        COUNT(*) FILTER (
+            WHERE employer_cpp >= 0
+              AND employer_ei >= 0
+        )
+    FROM gusto_payroll_bc
+
+    UNION ALL
+
+    SELECT
+        'BC Gross-to-Net Formula Candidate Match',
+        COUNT(*),
+        COUNT(*) FILTER (
+            WHERE minimum_difference <= 0.01
+        )
+    FROM bc_validation
+
+    UNION ALL
+
+    SELECT
+        'Gusto Monthly Bank Amount Matching',
+        COUNT(*),
+        COUNT(*) FILTER (
+            WHERE payroll_amount IS NOT NULL
+              AND bank_amount IS NOT NULL
+              AND ABS(payroll_amount - bank_amount) <= 0.01
+        )
+    FROM monthly_reconciliation
+)
+SELECT
+    control_name,
+    total_checks,
+    passed_checks,
+    total_checks - passed_checks AS failed_checks,
+    ROUND(
+        100.0 * passed_checks
+        / NULLIF(total_checks, 0),
+        2
+    ) AS pass_percentage,
+    CASE
+        WHEN total_checks = 0 THEN 'No Records'
+        WHEN total_checks = passed_checks THEN 'Passed'
+        ELSE 'Review Required'
+    END AS control_status
+FROM controls
+ORDER BY pass_percentage DESC, control_name;
+
+
+-- ============================================================
+-- END OF DAY 4
+-- ============================================================
